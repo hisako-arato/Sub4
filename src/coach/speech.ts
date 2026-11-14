@@ -55,6 +55,11 @@ function sessionLine(s: Session, seed: string, optional: boolean): string {
     ]);
   }
   if (s.category === "race") {
+    if (/ハーフ/.test(s.title))
+      return pick(seed, [
+        `今日はハーフよ！ 15kmまでは${s.pace.split(" → ")[0]}で我慢。余裕があったら、そこから上げていいわ`,
+        "ハーフ当日！ 今日は本番のペースが楽に続くかの確認よ。全力は3/14まで取っておきなさい",
+      ]);
     if (/台北/.test(s.title)) return "台北マラソンよ！ 今日は記録じゃなくて、思いっきり楽しむこと。それが今日のメニュー！";
     return "今日が本番よ、ハルキ君！ 前半は抑えて、30kmからが勝負。サブ4、取りに行くわよ！";
   }
@@ -118,7 +123,21 @@ export function coachSpeech(ctx: CoachContext): Speech {
   const chosen = d ? (d.choice >= 0 && d.subs[d.choice]) || d.main : null;
   if (r && r.state !== "rest") {
     const a = r.achievement;
-    if (r.state === "ran" && a) {
+    const halfRun = chosen?.category === "race" && /ハーフ/.test(chosen.title) ? d?.actual.find((x) => x.distanceKm >= 20) : undefined;
+    if (r.state === "ran" && halfRun) {
+      // ハーフの結果：15km まで抑える走り方なので、全力前提の換算はしない。目安は「2時間を切れたか」
+      const t = halfRun.durationS;
+      const hms = `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+      lines.push(
+        t < 2 * 3600
+          ? `ハーフ${hms}！ 本番のペースで入って2時間を切れたなら、サブ4への道は順調よ。さすがあたしのランナーね`
+          : t < 2 * 3600 + 5 * 60
+            ? `ハーフ${hms}、おつかれさま！ 目安の2時間まであと少し。次のロング走と30km走で、そこを埋めるわよ`
+            : `ハーフ${hms}、おつかれさま。今日は思ったより重かったのね。疲れが残ってないか、COROSの回復も見ておくわ`,
+      );
+      lines.push("明日は休み。脚の疲れを抜いてから、次のロング走に向かうわよ");
+      expression = "happy";
+    } else if (r.state === "ran" && a) {
       if (a.flags.includes("fast") && chosen && !chosen.hard) {
         lines.push(`ちょっと！ ジョグなのに${a.avgPace}/kmは速すぎよ。ゆっくり走るのも練習なの！`);
         expression = "angry";
@@ -167,6 +186,8 @@ export function coachSpeech(ctx: CoachContext): Speech {
     const rng = (a: [number, number]) => `${a[0]}〜${a[1]}`;
     if (n.dayType === "カーボローディング") {
       lines.push(`カーボローディングよ！ 今日は炭水化物${rng(c.grams)}g、ご飯なら茶碗${rng(c.riceBowls)}杯分。脂っこいものと食べ慣れないものは控えること`);
+    } else if (n.dayType === "大会当日（ハーフ）") {
+      lines.push(`スタートの2〜3時間前に炭水化物を${Math.round((n.weightKg * 1.5) / 5) * 5}gくらい。おにぎりとバナナで十分よ。10km付近でジェルを1個！`);
     } else if (n.dayType.startsWith("大会当日")) {
       lines.push(`スタートの3時間前に炭水化物を${Math.round((n.weightKg * 2) / 5) * 5}gくらい。おにぎりとバナナで十分よ。走りながらは1時間にジェル1〜2個！`);
     } else if (n.dayType === "大会前日") {

@@ -5,7 +5,7 @@
 //  - 90分を超える運動中：30〜60 g/時の炭水化物
 //  - 大会の朝：1〜4時間前に 1〜4 g/kg の炭水化物
 import type { Session } from "../plan/generate.ts";
-import { addDays, RACE_DATE } from "../plan/calendar.ts";
+import { addDays, RACE_DATE, tuneupOn } from "../plan/calendar.ts";
 
 export interface Nutrition {
   weightKg: number;
@@ -21,7 +21,6 @@ const round5 = (n: number) => Math.round(n / 5) * 5;
 const RICE_BOWL_CARBS = 55; // ご飯茶碗1杯（150g）
 const CHICKEN_PROTEIN_PER_100G = 23; // 鶏むね肉（皮なし）100g
 
-const TUNEUPS = ["2026-12-20"]; // 台北マラソン
 
 export function nutritionFor(date: string, session: Session | null, weightKg: number, weightSource: "coros" | "manual"): Nutrition {
   let carbs: [number, number] = [3, 5];
@@ -31,8 +30,10 @@ export function nutritionFor(date: string, session: Session | null, weightKg: nu
 
   const goalRace = date === RACE_DATE;
   const loading = date === addDays(RACE_DATE, -1) || date === addDays(RACE_DATE, -2);
-  const tuneup = TUNEUPS.includes(date);
-  const beforeTuneup = TUNEUPS.includes(addDays(date, 1));
+  const t = tuneupOn(date); // 途中の大会（台北・ハーフ）
+  const tuneup = !!t && t.km >= 30;
+  const half = !!t && t.km < 30;
+  const beforeTuneup = !!tuneupOn(addDays(date, 1));
 
   if (goalRace || tuneup) {
     dayType = goalRace ? "大会当日" : "大会当日（楽しむレース）";
@@ -40,6 +41,13 @@ export function nutritionFor(date: string, session: Session | null, weightKg: nu
     protein = [1.2, 1.6];
     tips.push(`スタートの3時間前くらいに、炭水化物を約${round5(weightKg * 2)}g（体重×2g）。おにぎり・餅・バナナなど消化のよいもので`);
     tips.push("レース中は1時間に炭水化物30〜60g（ジェル1〜2個）を目安に、早め早めに");
+    tips.push("ゴール後は、たんぱく質と炭水化物を一緒にとって回復を");
+  } else if (half) {
+    dayType = "大会当日（ハーフ）";
+    carbs = [5, 7];
+    protein = [1.2, 1.6];
+    tips.push(`スタートの2〜3時間前に、炭水化物を約${round5(weightKg * 1.5)}g（体重×1.5g）。おにぎり・バナナなど食べ慣れたもので`);
+    tips.push("レース中は10km付近でジェル1個。本番で使うものを試す");
     tips.push("ゴール後は、たんぱく質と炭水化物を一緒にとって回復を");
   } else if (loading) {
     dayType = "カーボローディング";

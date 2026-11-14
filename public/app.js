@@ -248,12 +248,12 @@ function renderSeason(plan) {
     .map((g) => {
       const w = ((Math.min(t(g.to), end) - t(g.from) + 86400000) / span) * 100;
       const cur = plan.today >= g.from && plan.today <= g.to;
-      return `<span class="seg-${g.phase}${g.label === "台北" ? " taipei" : ""}${cur ? " cur" : ""}" style="width:${w}%">${w > 9 ? g.label : ""}</span>`;
+      return `<span class="seg-${g.phase}${g.tuneup ? " taipei" : ""}${cur ? " cur" : ""}" style="width:${w}%">${w > 9 ? g.label : ""}</span>`;
     })
     .join("");
   $("season").innerHTML = `<div class="cs-head"><span>大会までの流れ</span><span class="muted">静岡まで${plan.daysToRace}日</span></div>
     <div class="timeline">${bars}<i class="now" style="left:${now}%"></i></div>
-    <div class="tl-foot"><span>${mmdd(segs[0].from)}</span><span>12/20 台北</span><span>3/14 静岡</span></div>`;
+    <div class="tl-foot"><span>${mmdd(segs[0].from)}</span><span>12/20 台北・1/23 ハーフ</span><span>3/14 静岡</span></div>`;
 }
 
 /** 気づき（上位2件。タップで詳しく、全部はシートで） */

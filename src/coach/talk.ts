@@ -4,6 +4,7 @@
 // 名ランナーの言葉は出典のはっきりしたものだけ。訳は意訳で、コーチのひと言を添える。
 import type { CoachContext } from "./speech.ts";
 import { STRETCHES, type StretchId } from "../care/care.ts";
+import { daysBetween } from "../plan/calendar.ts";
 
 export interface TalkItem {
   text: string;
@@ -71,11 +72,13 @@ const CHAT = [
   "練習の日誌はCOROSが勝手につけてくれるんだから、ハルキ君は走ることだけ考えればいいのよ。楽でしょ？",
 ];
 
-function seasonal(month: number, daysToRace: number, beforeTaipei: boolean): string[] {
+function seasonal(date: string, month: number, daysToRace: number, beforeTaipei: boolean): string[] {
   const out: string[] = [];
   if (beforeTaipei) out.push("台北マラソンが終わったら、小籠包でお祝いね。あ、食べすぎて翌週の回復ジョグがつらくならない程度によ");
   if (month === 11) out.push("11月は走るのにいちばん気持ちいい季節よ。暑くも寒くもない今のうちに、走る習慣を固めておきなさい");
   if (month === 12) out.push("寒くなってきたわね。手袋と耳を温めるだけで、体感がかなり変わるわよ");
+  if (date < "2027-01-23" && daysBetween(date, "2027-01-23") <= 45)
+    out.push("1/23のハーフは、本番のペースを体に覚えさせる大事な機会よ。15kmまでは我慢して、余裕があったら上げる。それだけ覚えておきなさい");
   if (month === 1) out.push("お正月で食べすぎた分は、ジョグでゆっくり戻せばいいの。急に走る量を増やすのはダメよ");
   if (month === 2) out.push("2月はいちばん寒いけど、いちばん練習が積める時期よ。ここを越えたら、あとは本番に向けて仕上げるだけ");
   if (month === 3 && daysToRace > 0) out.push("いよいよ3月ね。本番の朝の気温を想像して、ウェアを決めておきなさい");
@@ -125,7 +128,7 @@ export function coachTalk(ctx: CoachContext): TalkItem[] {
   add("quote", QUOTES);
   add("chat", CHAT);
   const beforeTaipei = date < "2026-12-20";
-  add("chat", seasonal(month, ctx.daysToRace, beforeTaipei));
+  add("chat", seasonal(date, month, ctx.daysToRace, beforeTaipei));
 
   // 進み具合（データから）
   if (ctx.daysToRace > 0) add("progress", [`静岡マラソンまであと${ctx.daysToRace}日。1日ずつ、確実に近づいてるわよ`]);

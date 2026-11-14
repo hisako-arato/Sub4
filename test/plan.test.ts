@@ -486,7 +486,7 @@ test("ケア：走る日はいつも走る前の準備、休養日は柔軟、�
 });
 
 // ---- 補強（筋トレ）の予定 ----
-import { strengthFor, WEEKS } from "../src/plan/calendar.ts";
+import { seasonTimeline, strengthFor, WEEKS } from "../src/plan/calendar.ts";
 import { findStrengthWorkoutId } from "../src/coros/workout.ts";
 
 test("補強：時期ごとの回数（基礎・強化は週2、30km走の週・軽めの週は1、テーパーは軽く1、回復・大会週は0）", () => {
@@ -569,4 +569,43 @@ test("おしゃべり：毎日たっぷりあり、話題が混ざり、スト�
     const pain = coachTalk({ ...ctx, modes: { pain: true, fatigue: false, comeback: false }, care: null });
     assert.ok(pain.length > 10 && pain.every((t) => !t.demo && t.topic !== "stretch"));
   }
+});
+
+// ---- 1/23 ハーフマラソン（本番ペースの確認） ----
+test("ハーフ：1/23（土）に本番ペースの確認、前は調整週、翌日休養、翌週の水曜はポイント練習なし", () => {
+  const days = generatePlan(A, followPlan("2027-01-17"), { today: "2027-01-17", loadRatio: 1.0 });
+  const at = (d: string) => days.find((x) => x.date === d)!;
+  if (process.env.DUMP) for (const d of days) console.log(d.date, weekday(d.date), d.main ? `${d.main.title} ${d.main.distanceKm}km ${d.main.pace}${d.optional ? "（任意）" : ""}` : "休養", d.strength ? `💪${d.strength.sets}` : "", d.notes.join(" / "));
+  const half = at("2027-01-23").main!;
+  assert.equal(half.category, "race");
+  assert.match(half.title, /ハーフマラソン/);
+  assert.equal(half.distanceKm, 21.1);
+  assert.equal(at("2027-01-22").main, null, "前日は休養");
+  assert.equal(at("2027-01-24").main, null, "翌日は休養");
+  assert.ok(days.filter((d) => d.date >= "2027-01-18" && d.date <= "2027-01-24").every((d) => !d.optional), "任意ジョグなし");
+  assert.ok(!at("2027-01-27").main!.hard, "翌週の水曜は流し");
+  assert.equal(at("2027-01-30").main?.distanceKm ?? at("2027-01-31").main?.distanceKm, 26);
+});
+
+test("ハーフ：補強は調整週に軽く1回、翌週は月曜を外して木曜だけ／栄養は当日・前日に対応", () => {
+  const w = (m: string) => strengthFor(WEEKS.find((x) => x.monday === m)!);
+  assert.deepEqual(w("2027-01-18"), { days: [0], sets: 1, light: true });
+  assert.deepEqual(w("2027-01-25"), { days: [3], sets: 3, light: false });
+  assert.equal(nutritionFor("2027-01-23", null, 62, "coros").dayType, "大会当日（ハーフ）");
+  assert.equal(nutritionFor("2027-01-22", null, 62, "coros").dayType, "大会前日");
+  assert.equal(nutritionFor("2026-12-20", null, 62, "coros").dayType, "大会当日（楽しむレース）");
+  assert.ok(seasonTimeline().some((g) => g.label === "ハーフ" && g.tuneup));
+});
+
+test("ハーフ：走ったあとはタイムを2時間の目安で評価する", () => {
+  const days = generatePlan(A, followPlan("2027-01-17"), { today: "2027-01-17", loadRatio: 1.0 });
+  const half = days.find((x) => x.date === "2027-01-23")!;
+  const ran = { ...half, actual: [{ distanceKm: 21.1, durationS: 7230, title: "Run" }], result: { state: "ran" as const, achievement: { level: "achieved" as const, flags: [], avgPace: "5:43" } } };
+  const sp = coachSpeech(ctxBase(ran));
+  if (process.env.DUMP) console.log(sp.lines);
+  assert.ok(sp.lines.some((l) => /ハーフ2:00:30、.*あと少し/.test(l)), sp.lines.join("\n"));
+  const fast = coachSpeech(ctxBase({ ...ran, actual: [{ distanceKm: 21.2, durationS: 7080, title: "Run" }] }));
+  assert.ok(fast.lines.some((l) => /ハーフ1:58:00！.*順調/.test(l)), fast.lines.join("\n"));
+  const before = coachSpeech(ctxBase(half));
+  assert.ok(before.lines.some((l) => /ハーフ/.test(l)));
 });

@@ -72,7 +72,7 @@ export interface WeekSpec {
     | { kind: "long"; km: number }
     | { kind: "mp"; km: number } // マラソンペース区間の距離（前後にアップ・ダウン2kmずつ）
     | { kind: "race" }
-    | { kind: "tuneup"; name: string }; // サブ4を狙わない大会（日曜）
+    | { kind: "tuneup"; name: string; short: string; km: number; day: number }; // 途中の大会（day: 0=月…6=日）
   wed: "jog" | "strides" | "buildup" | "interval" | "tempo" | "sharpen";
   intervalReps?: number;
   tempoMin?: number;
@@ -81,6 +81,7 @@ export interface WeekSpec {
 // 大会日（3/14）から逆算した週ごとの計画（月曜始まり）。
 // ロング走は週+4km以内で伸ばし、3〜4週に1回は軽めの週を入れる。30km走はピーク期に2回。
 // 12/20 台北マラソン（サブ4は狙わない）：前の週を調整週、後の週を回復週にする。
+// 1/23（土）ハーフマラソン：本番ペースの確認。その週は調整週、翌週の水曜はポイント練習をやめて流しに。
 export const WEEKS: WeekSpec[] = [
   { monday: "2026-11-02", phase: "recovery", key: { kind: "jog", km: 5 }, wed: "jog" },
   { monday: "2026-11-09", phase: "recovery", key: { kind: "jog", km: 8 }, wed: "jog" },
@@ -88,13 +89,13 @@ export const WEEKS: WeekSpec[] = [
   { monday: "2026-11-23", phase: "base", key: { kind: "long", km: 16 }, wed: "strides" },
   { monday: "2026-11-30", phase: "base", key: { kind: "long", km: 18 }, wed: "buildup" },
   { monday: "2026-12-07", phase: "base", key: { kind: "long", km: 20 }, wed: "buildup" },
-  { monday: "2026-12-14", phase: "base", down: true, label: "台北前の調整週", key: { kind: "tuneup", name: "台北マラソン" }, wed: "strides" },
+  { monday: "2026-12-14", phase: "base", down: true, label: "台北前の調整週", key: { kind: "tuneup", name: "台北マラソン", short: "台北", km: 42.2, day: 6 }, wed: "strides" },
   { monday: "2026-12-21", phase: "recovery", down: true, label: "台北後の回復週", monRest: true, key: { kind: "jog", km: 10 }, wed: "jog" },
   { monday: "2026-12-28", phase: "build", key: { kind: "mp", km: 8 }, wed: "interval", intervalReps: 4 },
   { monday: "2027-01-04", phase: "build", key: { kind: "long", km: 22 }, wed: "tempo", tempoMin: 20 },
   { monday: "2027-01-11", phase: "build", key: { kind: "mp", km: 12 }, wed: "interval", intervalReps: 5 },
-  { monday: "2027-01-18", phase: "build", down: true, key: { kind: "long", km: 18 }, wed: "strides" },
-  { monday: "2027-01-25", phase: "build", key: { kind: "long", km: 26 }, wed: "tempo", tempoMin: 25 },
+  { monday: "2027-01-18", phase: "build", down: true, label: "ハーフ前の調整週", key: { kind: "tuneup", name: "ハーフマラソン", short: "ハーフ", km: 21.1, day: 5 }, wed: "strides" },
+  { monday: "2027-01-25", phase: "build", key: { kind: "long", km: 26 }, wed: "strides" },
   { monday: "2027-02-01", phase: "peak", key: { kind: "mp", km: 15 }, wed: "interval", intervalReps: 5 },
   { monday: "2027-02-08", phase: "peak", key: { kind: "long", km: 30 }, wed: "tempo", tempoMin: 25 },
   { monday: "2027-02-15", phase: "peak", down: true, key: { kind: "mp", km: 10 }, wed: "strides" },
@@ -108,14 +109,21 @@ export function weekSpecFor(date: string): WeekSpec | null {
   return WEEKS.find((w) => w.monday === mon) ?? null;
 }
 
+/** その日が途中の大会（台北・ハーフ）なら、その内容 */
+export function tuneupOn(date: string): { name: string; short: string; km: number } | null {
+  const w = weekSpecFor(date);
+  if (w?.key.kind !== "tuneup" || addDays(w.monday, w.key.day) !== date) return null;
+  return { name: w.key.name, short: w.key.short, km: w.key.km };
+}
+
 /** 大会までの流れ（コーチ画面の帯）：同じ期・同じ説明の週をまとめる */
-export function seasonTimeline(): { label: string; phase: Phase; from: string; to: string }[] {
-  const out: { label: string; phase: Phase; from: string; to: string }[] = [];
+export function seasonTimeline(): { label: string; phase: Phase; from: string; to: string; tuneup?: boolean }[] {
+  const out: { label: string; phase: Phase; from: string; to: string; tuneup?: boolean }[] = [];
   for (const w of WEEKS) {
-    const label = w.key.kind === "tuneup" ? "台北" : w.label?.includes("台北後") ? "回復" : PHASE_JA[w.phase].replace("期", "").replace("大会週", "本番");
+    const label = w.key.kind === "tuneup" ? w.key.short : w.label?.includes("台北後") ? "回復" : PHASE_JA[w.phase].replace("期", "").replace("大会週", "本番");
     const last = out.at(-1);
     if (last && last.label === label) last.to = addDays(w.monday, 6);
-    else out.push({ label, phase: w.phase, from: w.monday, to: addDays(w.monday, 6) });
+    else out.push({ label, phase: w.phase, from: w.monday, to: addDays(w.monday, 6), ...(w.key.kind === "tuneup" ? { tuneup: true } : {}) });
   }
   return out;
 }
@@ -131,5 +139,8 @@ export function strengthFor(spec: WeekSpec): StrengthSpec | null {
   if (spec.key.kind === "tuneup" || spec.phase === "taper") return { days: [0], sets: 1, light: true };
   const thirty = spec.key.kind === "long" && spec.key.km >= 30;
   if (spec.down || thirty) return { days: [0], sets: 2, light: false }; // 軽めの週・30km走の週は1回
+  // ハーフの翌週は、月曜（レースの2日後）を外して木曜だけ
+  const prev = WEEKS.find((w) => w.monday === addDays(spec.monday, -7));
+  if (prev?.key.kind === "tuneup" && prev.key.km < 30) return { days: [3], sets: spec.phase === "build" ? 3 : 2, light: false };
   return { days: [0, 3], sets: spec.phase === "build" ? 3 : 2, light: false }; // 月（ジョグのあと）と木
 }

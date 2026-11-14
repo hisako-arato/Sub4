@@ -110,6 +110,25 @@ function weekendSession(spec: WeekSpec, a: Ability): Session {
       steps: [dist("warmup", 2, p.jog), dist("training", k.km, around(mp)), dist("cooldown", 2, p.jog)],
     };
   }
+  if (k.kind === "tuneup" && k.km < 30) {
+    // ハーフ：本番（サブ4）のペースが楽に続くかの確認。15km までは我慢、余裕があれば上げる
+    const mp = p.mpBuild;
+    return {
+      category: "race",
+      title: `${k.name}（本番ペースの確認）`,
+      distanceKm: k.km,
+      pace: `${fmtPace(mp)}/km → ${fmtPace(p.tempo)}/km`,
+      menu: [
+        `15km までは ${fmtPace(mp)}/km（サブ4ペース＋10秒）で我慢。このペースが楽に続くかを確かめる`,
+        `15km 以降に余裕があれば少しずつ上げ、最後は ${fmtPace(p.tempo)}/km まで`,
+        "この走り方で2時間前後。2時間を切れれば、サブ4へ順調",
+        "10km 付近でジェルを1個。本番（3/14）の靴・ウェア・補給のリハーサルに",
+        "脚に違和感があれば迷わずペースを落とす。全力は出さない",
+      ],
+      hard: true,
+      steps: [dist("training", 15, around(mp)), dist("training", Math.round((k.km - 15) * 10) / 10, [p.tempo, mp])],
+    };
+  }
   if (k.kind === "tuneup") {
     return {
       category: "race",
@@ -283,7 +302,7 @@ function pickOptionalDay(monday: string, weekendDay: number, a: Ability): number
 function buildWeek(spec: WeekSpec, a: Ability, loadRatio: number | null | undefined): WeekPlan {
   const sessions: WeekPlan["sessions"] = new Map();
   const at = (d: number) => addDays(spec.monday, d);
-  const weekendDay = spec.key.kind === "race" || spec.key.kind === "tuneup" ? 6 : pickWeekendDay(a);
+  const weekendDay = spec.key.kind === "race" ? 6 : spec.key.kind === "tuneup" ? spec.key.day : pickWeekendDay(a);
 
   // 月
   let mon = jog(a, monKm(spec));
@@ -316,7 +335,9 @@ function buildWeek(spec: WeekSpec, a: Ability, loadRatio: number | null | undefi
   sessions.set(at(weekendDay), {
     main: weekendSession(spec, a),
     optional: false,
-    notes: spec.key.kind === "tuneup" ? ["本番は3/14よ。ここで全力なんか出したら承知しないんだから"] : spec.label ? [spec.label] : spec.down ? ["今週は疲れを抜く週。物足りなくても我慢しなさい"] : [],
+    notes: spec.key.kind === "tuneup"
+      ? [spec.key.km < 30 ? "ハーフは本番ペースの確認よ。15kmまでは我慢、全力は3/14までとっておきなさい" : "本番は3/14よ。ここで全力なんか出したら承知しないんだから"]
+      : spec.label ? [spec.label] : spec.down ? ["今週は疲れを抜く週。物足りなくても我慢しなさい"] : [],
   });
 
   // 任意の4回目ジョグ（余裕のある週だけ）
