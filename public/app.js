@@ -702,6 +702,23 @@ $("run-probe").addEventListener("click", async () => {
   }
 });
 
+$("export").addEventListener("click", async () => {
+  $("export-msg").textContent = "まとめています…";
+  const { status, body } = await api("/api/export");
+  if (status !== 200 || !body) {
+    $("export-msg").textContent = `保存できませんでした（${esc(body?.message || body?.error || status)}）`;
+    return;
+  }
+  const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `sub4-export-${body.today}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  const races = body.activities.filter((x) => x.distanceKm >= 40).length;
+  $("export-msg").textContent = `保存しました（活動${body.activities.length}件・ラップ${body.laps.length}件・フル${races}本）`;
+});
+
 $("download").addEventListener("click", () => {
   if (!lastProbe) return;
   const blob = new Blob([JSON.stringify(lastProbe, null, 2)], { type: "application/json" });

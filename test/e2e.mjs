@@ -139,6 +139,13 @@ for (const path of ["/api/day", "/api/body"]) {
   res = await req(path, { method: "POST", body: JSON.stringify({}) });
   assert.equal(res.status, 404, `${path} は廃止`);
 }
+// レース分析用の書き出し
+{
+  const ex = await (await req("/api/export")).json();
+  assert.ok(ex.activities.length > 0 && Array.isArray(ex.laps) && ex.ability && Array.isArray(ex.past), "export");
+  assert.ok(ex.laps.every((l) => l.date && "raw" in l), "export laps");
+  console.log(`export: activities=${ex.activities.length} laps=${ex.laps.length}`);
+}
 await req("/api/pain", { method: "POST", body: JSON.stringify({ active: true }) });
 let p3 = await (await req("/api/plan")).json();
 assert.ok(p3.pain && p3.alerts.some((a) => a.text.includes("受診")), "痛みで受診を促す");

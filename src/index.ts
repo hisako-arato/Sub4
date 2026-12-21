@@ -121,6 +121,54 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json(tools.filter((t) => (only ? t.name === only : true)));
   }
 
+  // レース分析用：活動・ラップ（元の応答も）・体力の指標・計画と結果をまとめて書き出す（読み取りのみ）
+  if (p === "/api/export") {
+    const today = todayJst();
+    const since = addDays(today, -200);
+    const [activities, snapshot, plan] = await Promise.all([loadActivities(env, since), loadSnapshot(env), computePlan(env)]);
+    let rows = (
+      await env.DB.prepare("SELECT label_id, date, laps, raw FROM laps WHERE date >= ? ORDER BY date").bind(since).all<{ label_id: string; date: string; laps: string; raw: string | null }>()
+    ).results;
+    // フルの大会でラップがまだないもの（同期の取りこぼし）は、ここで取りに行く（2件まで）
+    const have = new Set(rows.map((r) => r.label_id));
+    const missing = activities.filter((a) => a.distanceKm >= 40 && !have.has(a.labelId)).slice(0, 2);
+    const fetched: { label_id: string; date: string; laps: string; raw: string | null }[] = [];
+    if (missing.length) {
+      try {
+        const client = await McpClient.connect(env);
+        for (const a of missing) {
+          const r = await client.callTool("queryActivityLapData", { labelId: a.labelId, sportType: a.sportType });
+          if (r.isError) continue;
+          const raw = typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+          fetched.push({ label_id: a.labelId, date: a.date, laps: "[]", raw: raw.slice(0, 60000) });
+        }
+      } catch {
+        /* 取れなければ、ある分だけ */
+      }
+    }
+    rows = [...rows, ...fetched];
+    const byId = new Map(activities.map((a) => [a.labelId, a]));
+    const laps = (await loadLaps(env, since)) as Record<string, unknown>;
+    return json({
+      exportedAt: new Date().toISOString(),
+      today,
+      user: snapshot?.user ?? null,
+      fitness: snapshot?.fitness ?? null,
+      load: snapshot?.load ?? null,
+      recovery: snapshot?.recovery ?? null,
+      ability: plan.ability,
+      activities,
+      laps: rows.map((r) => ({
+        labelId: r.label_id,
+        date: r.date,
+        activity: byId.get(r.label_id) ?? null,
+        laps: laps[r.label_id] ?? JSON.parse(r.laps),
+        raw: r.raw,
+      })),
+      past: plan.past,
+    });
+  }
+
   if (p === "/api/probe/latest") {
     const row = await env.DB.prepare("SELECT id, result FROM probe_runs ORDER BY id DESC LIMIT 1").first<{ id: number; result: string }>();
     return row ? json({ id: row.id, ...JSON.parse(row.result) }) : json(null);
